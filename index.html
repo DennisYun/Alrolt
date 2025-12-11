@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script src="https://cdn.jsdelivr.net/npm/p5@1.7.0/lib/p5.min.js"></script>
+    <title>휴지 잔여량 측정기 Alrolt</title>
+  </head>
+  <body>
+    <div id="canvas"></div>
+    <div>
+      <span>지관 반지름 :</span>
+      <input
+        type="range"
+        min="100"
+        max="200"
+        value="100"
+        id="jiguanradiusinput"
+      />
+      <span id="jiguanradius">100</span>
+    </div>
+    <div>
+      <span>휴지 길이 :</span>
+      <input
+        type="range"
+        min="300"
+        max="30000"
+        value="1000"
+        id="tissuelengthinput"
+      />
+      <span id="tissuelength">1000</span>
+    </div>
+    <div>
+      <span>휴지 두께 :</span>
+      <input type="range" min="0" max="15" step="0.1" id="tissueweightinput" />
+      <span id="tissueweight">6.2</span>
+    </div>
+    <button style="background-color: gray" id="pulltissue">
+      휴지 잡아당기기
+    </button>
+    <script>
+      const jiguanradiusinput = document.querySelector('#jiguanradiusinput');
+      const jiguanradius = document.querySelector('#jiguanradius');
+      const tissuelengthinput = document.querySelector('#tissuelengthinput');
+      const tissuelength = document.querySelector('#tissuelength');
+      const tissueweightinput = document.querySelector('#tissueweightinput');
+      const tissueweight = document.querySelector('#tissueweight');
+      const pulltissue = document.querySelector('#pulltissue');
+
+      const cos = (t) => Math.cos(t);
+      const sin = (t) => Math.sin(t);
+      const sinh = (t) => Math.sinh(t);
+      const asinh = (t) => Math.asinh(t);
+      const abs = (x) => Math.abs(x);
+
+      function solve(equation, t0 = 0, maxIter = 20) {
+        let t = t0;
+        for (let i = 0; i < maxIter; i++) {
+          let ft = equation(t);
+          let fpt = (equation(t + 0.0001) - equation(t)) / 0.0001;
+
+          t = t - ft / fpt; // 뉴턴 업데이트
+        }
+        return t;
+      }
+
+      const formula = (t, k, r) =>
+        0.5 *
+        k *
+        (0.5 * sinh(2 * asinh(t + r / k)) +
+          asinh(t + r / k) -
+          (0.5 * sinh(2 * asinh(r / k)) + asinh(r / k)));
+
+      let r = 100 / 2;
+      let k = 1;
+      let l = 1000;
+      let removedl = 0;
+
+      let outermindistance = 0;
+
+      let d;
+      let w;
+      let w_prime;
+
+      jiguanradiusinput.addEventListener('input', () => {
+        jiguanradius.textContent = jiguanradiusinput.value;
+        r = Number(jiguanradiusinput.value) / 2;
+      });
+
+      tissuelengthinput.addEventListener('input', () => {
+        tissuelength.textContent = tissuelengthinput.value;
+        l = Number(tissuelengthinput.value);
+      });
+
+      tissueweightinput.addEventListener('input', () => {
+        tissueweight.textContent = tissueweightinput.value;
+        k = Number(tissueweightinput.value) / (2 * Math.PI);
+      });
+
+      let mousehover = false;
+      pulltissue.addEventListener('mouseover', () => {
+        d = outermindistance;
+        w = 310 - d;
+        w_prime = 2 * Math.PI * k;
+        mousehover = true;
+      });
+      pulltissue.addEventListener('mouseout', () => {
+        mousehover = false;
+      });
+
+      function setup() {
+        let canvas = createCanvas(800, 500);
+        canvas.parent('canvas');
+      }
+
+      function draw() {
+        background(220);
+        translate(400, 250);
+        scale(1, -1);
+        strokeWeight(3);
+        let mindistance = 1000000;
+
+        noFill();
+        beginShape();
+        let originalmaxT = solve((x) => formula(x, k, r) - l);
+        let maxT = solve((x) => formula(x, k, r) - (l - removedl));
+        for (let t = 0; t <= maxT; t += 0.01) {
+          curveVertex(
+            (k * t + r) * cos(t + (originalmaxT - maxT)),
+            (k * t + r) * sin(t + (originalmaxT - maxT))
+          );
+          mindistance = Math.min(
+            310 + (k * t + r) * cos(t + (originalmaxT - maxT)),
+            mindistance
+          );
+        }
+        outermindistance = mindistance;
+        if (mousehover) {
+          removedl += 10;
+        }
+
+        const beeline = (x) =>
+          ((k * sin(originalmaxT) + (k * maxT + r) * cos(originalmaxT)) /
+            (k * cos(originalmaxT) - (k * maxT + r) * sin(originalmaxT))) *
+            (x - (k * maxT + r) * cos(originalmaxT)) +
+          (k * maxT + r) * sin(originalmaxT);
+
+        stroke('black');
+        line(
+          (k * maxT + r) * cos(originalmaxT),
+          beeline((k * maxT + r) * cos(originalmaxT)),
+          sin(originalmaxT) >= 0 ? -400 : 400,
+          beeline(sin(originalmaxT) >= 0 ? -400 : 400)
+        );
+        stroke('black');
+        endShape();
+        fill(197, 178, 140);
+        circle(0, 0, Number(jiguanradiusinput.value));
+        rect(-380, 10, 70, -20);
+        scale(1, -1);
+        fill(0);
+        noStroke();
+        textAlign(CENTER, CENTER);
+        textSize(20);
+        text(`${mindistance.toFixed(2)}`, -310 + mindistance / 2, 0);
+        textAlign(RIGHT, CENTER);
+        const foobar =
+          (formula((2 * Math.PI * (w + d - mindistance - r)) / w_prime, k, r) /
+            l) *
+          100;
+        text(`총 길이 : ${l}, 예측한 잔여량 : ${foobar.toFixed(2)}%`, 380, 200);
+        if (foobar <= 0) {
+          noLoop();
+        }
+      }
+    </script>
+  </body>
+</html>
